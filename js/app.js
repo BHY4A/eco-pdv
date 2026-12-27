@@ -1090,6 +1090,7 @@ ${parts.join('\n')}</body></html>`;
     $$('nav.rail a').forEach(a => a.setAttribute('aria-current', a.dataset.tab === S.tab ? 'page' : 'false'));
   }
   function init() {
+    window.studioReadCalculation?.(() => S.err || !S.R ? null : { P: S.P, R: S.R, tab: S.tab });
     renderRail();
     $('#var-sel').onchange = e => setVariant(+e.target.value);
     $('#task-sel').onchange = e => setTask(+e.target.value);
