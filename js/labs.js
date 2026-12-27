@@ -70,7 +70,7 @@
   const VKEYS1 = ['Mco', 'Mno2', 'Mso2', 'Mdust', 'H', 'D', 'W', 'Tg', 'Tv', 'A'];
   const VKEYS2 = ['Mdust', 'cf_dust', 'H', 'D', 'W', 'Tg', 'Tv', 'A'];
   const VKEYS = VKEYS1;
-  /* задачи 1.3–1.8 описаны в tasks.js (реестр ECOTASKS) */
+  /* задачи 1.3, 1.4, 1.7 и 2.4 описаны в tasks.js (реестр ECOTASKS) */
   const TX = task => +task >= 3 && root.ECOTASKS ? root.ECOTASKS[+task] : null;
   const vkeys = task => TX(task) ? TX(task).vkeys : +task === 2 ? VKEYS2 : VKEYS1;
   const vlist = task => TX(task) ? TX(task).variants : +task === 2 ? D.variants2 : D.variants;
@@ -197,12 +197,15 @@
     const CD = T2 ? 3 : 5;                                   // знаков C_max в режиме «как в методичке»
     R.CD = CD;
     const o = source(P, +P.H);
+    if (!(o.Vi > 0) || !(o.n > 0) || !Number.isFinite(o.Vi * o.n)) throw new Error('недопустимые значения объёма смеси или коэффициента n. Проверьте размеры трубы, скорость и режим округления');
     R.o = o;
     R.sub = (T2 ? SUB.filter(s => s.key === 'dust') : SUB).map(s => {
       const F = Fof(P, s), M = +P[s.mk], Cf = +P['cf_' + s.key], PDK = +P['pdk_' + s.key];
       const Cm = cmax(P, o, M, F), Cmd = BOOK ? rd(Cm, CD) : Cm;
       const Xmax = rd((5 - F) / 4 * o.d * o.H, 1);
       const PDV = pdv(P, o, PDK - Cf, F);
+      if (!(PDK > 0) || Cf < 0 || M < 0 || F < 1 || F > 3) throw new Error('проверьте выбросы, фон, ПДК и коэффициенты оседания');
+      if (!(Xmax > 0) || ![Cm, PDV, Xmax].every(Number.isFinite)) throw new Error('проверьте параметры источника и режим округления');
       const tot = Cmd + Cf, exceed = tot > PDK;
       const over = M > PDV;
       const eps = over ? rd((M - PDV) / M * 100, 1) : 0;
@@ -214,7 +217,7 @@
     R.excList = R.sub.filter(x => x.exceed);
     if (P.hmin) R.sub.forEach(x => { x.Hmin = x.exceed ? hMin(P, x.s) : null; });
     R.sub.forEach(x => { x.zone = zone(P, x); });
-    R.Hreq = P.hmin ? Math.max(0, ...R.sub.map(x => x.Hmin && isFinite(x.Hmin) ? x.Hmin : 0)) : 0;
+    R.Hreq = P.hmin && !R.excList.some(x => Number.isNaN(x.Hmin) || x.Hmin === Infinity) ? Math.max(0, ...R.sub.map(x => x.Hmin && isFinite(x.Hmin) ? x.Hmin : 0)) : 0;
 
     const L1 = new Report(), L2 = new Report(), L3 = new Report();
     const sT = s => s.tex === 'пыли' ? 'пыли' : s.tex;              // верхний индекс
@@ -298,7 +301,7 @@
         : `\\dfrac{${n0(P.A)}\\cdot ${n0(x.M)}\\cdot ${n0(x.F)}\\cdot ${nk(o.n, 2)}\\cdot ${n0(P.D)}\\cdot ${n0(P.eta)}}{${n0(P.H)}\\cdot\\sqrt[3]{${n0(P.H)}}\\cdot 8\\cdot ${nk(o.Vi, 2)}}`;
       L2.eq(Cm(x), '', subst, x.Cmax, 'мг/м³', nk(x.Cmax, CD), 'C_{\\mathrm{max}}');
     }
-    if (BOOK && T2 && +P.variant === 1) L2.note('В примере пособия получено C<sub>max</sub> = 2,05 мг/м³. Подстановка тех же чисел (n = 2,06, V<sub>i</sub> = 6,44) даёт 200·4·3·2,06/(18·∛18·8·6,44) = 2,034 мг/м³ — в примере арифметическая неточность; вывод о превышении ПДК не меняется.', 'warn').webOnly();
+    if (BOOK && T2 && +P.variant === 1 && R.by.dust.Cmax === 2.034 && R.by.dust.Xmax === 60.6) L2.note('В примере пособия получено C<sub>max</sub> = 2,05 мг/м³. Подстановка тех же чисел (n = 2,06, V<sub>i</sub> = 6,44) даёт 200·4·3·2,06/(18·∛18·8·6,44) = 2,034 мг/м³ — в примере арифметическая неточность; вывод о превышении ПДК не меняется.', 'warn').webOnly();
     L2.h('2.2. Расстояние до точки максимума');
     L2.p('Расстояние X<sub>max</sub> от источника выбросов, на котором приземная концентрация при неблагоприятных метеорологических условиях достигает максимального значения C<sub>max</sub>, находим по формуле (1.15):');
     L2.tex('X_{\\mathrm{max}}=\\dfrac{5-F}{4}dH', 'xmax');
@@ -306,12 +309,12 @@
       '1.17': ['0,5 < V<sub>m</sub> ≤ 2', '4{,}95V_m\\left(1+0{,}28\\sqrt[3]{f}\\right)', `4{,}95\\cdot ${vv}\\left(1+0{,}28\\sqrt[3]{${nk(o.f, 2)}}\\right)`],
       '1.18': ['V<sub>m</sub> > 2', '7\\sqrt{V_m}\\left(1+0{,}28\\sqrt[3]{f}\\right)', `7\\sqrt{${vv}}\\left(1+0{,}28\\sqrt[3]{${nk(o.f, 2)}}\\right)`],
       '1.19': ['V′<sub>m</sub> ≤ 0,5', '', ''], '1.20': ['0,5 < V′<sub>m</sub> ≤ 2', "11{,}4V'_m", `11{,}4\\cdot ${vv}`], '1.21': ['V′<sub>m</sub> > 2', "16\\sqrt{V'_m}", `16\\sqrt{${vv}}`] }[o.deq];
-    if (o.deq === '1.19') L2.p(`Безразмерный коэффициент d: поскольку f ≥ 100 и V′<sub>m</sub> = ${fk(o.Vm, 2)} ≤ 0,5, по формуле (1.19) d = 5,7.`);
+    if (o.deq === '1.19') L2.p(`Безразмерный коэффициент d: поскольку ${o.dT > 0 ? 'f ≥ 100' : 'ΔT ≤ 0'} и V′<sub>m</sub> = ${fk(o.Vm, 2)} ≤ 0,5, по формуле (1.19) d = 5,7.`);
     else {
       L2.p(`Безразмерный коэффициент d: поскольку ${dDesc[0].replace(/V(<sub>m<\/sub>|′<sub>m<\/sub>)/, (hot ? 'V<sub>m</sub>' : 'V′<sub>m</sub>') + ' = ' + fk(o.Vm, 2))}, находим d по формуле (${o.deq}):`);
       L2.eq('d', dDesc[1], dDesc[2], o.d, '', nk(o.d, 2));
     }
-    if (BOOK && T2 && +P.variant === 1) L2.note('В примере пособия d = 11,4·0,59 = 6,7 округлено до 0,1, поэтому X<sub>max</sub> = 60,3 м; при d = 6,73 (округление до 0,01, как во всей утилите) X<sub>max</sub> = 60,6 м.', 'warn').webOnly();
+    if (BOOK && T2 && +P.variant === 1 && R.by.dust.Cmax === 2.034 && R.by.dust.Xmax === 60.6) L2.note('В примере пособия d = 11,4·0,59 = 6,7 округлено до 0,1, поэтому X<sub>max</sub> = 60,3 м; при d = 6,73 (округление до 0,01, как во всей утилите) X<sub>max</sub> = 60,6 м.', 'warn').webOnly();
     if (!T2 && BOOK && +P.variant === 1 && Math.abs(o.d - 14.9) < 1e-9) L2.note('В примере пособия получено d = 14,92 и X<sub>max</sub> = 447,6 м (223,8 м для пыли). Пересчёт по формуле (1.18) с теми же V<sub>m</sub> = 2,69 и f = 1,2 даёт d = 14,90, поэтому X<sub>max</sub> = 447,0 м и 223,5 м — расхождение 0,15 % из-за арифметики примера.', 'warn').webOnly();
     const fG = R.sub.filter(x => x.F === R.sub[0].F), fD = R.sub.filter(x => x.F !== R.sub[0].F);
     const xGroup = (grp, label) => {
@@ -343,7 +346,7 @@
       L2.p('Для наглядности построено распределение приземной концентрации по оси факела C(x) + C<sub>ф</sub>, отнесённой к ПДК. Форма кривой C(x)/C<sub>max</sub> = s<sub>1</sub>(x/X<sub>max</sub>) взята по методике ОНД-86 (в пособии не приводится); значения C<sub>max</sub> и X<sub>max</sub> — из расчёта выше. Выше линии «1» — превышение ПДК.');
       L2.plot('prof', 'Распределение приземных концентраций вредных веществ по оси факела');
       const zs = R.sub.filter(x => x.zone);
-      if (zs.length) L2.p('Зона превышения ПДК по оси факела: ' + zs.map(x => x.s.name.toLowerCase() + (x.zone === Infinity ? ' — всюду (фон выше ПДК)' : ` — от ${fauto(x.zone.from, 3)} до ${fauto(x.zone.to, 3)} м`)).join('; ') + '. Санитарно-защитная зона должна охватывать эту область.');
+      if (zs.length) L2.p('Зона превышения ПДК по оси факела: ' + zs.map(x => x.s.name.toLowerCase() + (x.zone === Infinity ? ' — на всей оси факела (фон не ниже ПДК)' : ` — от ${fauto(x.zone.from, 3)} до ${fauto(x.zone.to, 3)} м`)).join('; ') + '. Санитарно-защитная зона должна охватывать эту область.');
       else L2.p('Ни для одного вещества суммарная концентрация не превышает ПДК ни на каком расстоянии от источника.');
     }
 
@@ -365,6 +368,8 @@
       'Фактические выбросы и ПДВ', { cols: [2800, 1500, 1500, 1500, 2050] });
     for (const x of R.sub) L3.check(`M^{${sT(x.s)}}=${n0(x.M)}\\ ${x.over ? '>' : '\\le'}\\ ПДВ^{${sT(x.s)}}=${nk(x.PDV, 2)}\\ \\text{г/с}`, !x.over, x.over ? 'фактический выброс превышает ПДВ' : 'фактический выброс не превышает ПДВ');
     if (!T2) L3.items.slice(-R.sub.length).forEach(it => it.web = true);
+    const background = R.sub.filter(x => x.Cf > x.PDK);
+    if (background.length) L3.p('Фоновая концентрация выше ПДК (' + background.map(x => x.s.short).join(', ') + '). Даже при полном прекращении выброса из этой трубы превышение сохранится.');
     L3.ext(true).plot('mpdv', 'Фактические выбросы M и предельно допустимые выбросы ПДВ');
     L3.ext(false);
     if (R.overList.length) {
@@ -372,9 +377,10 @@
       L3.p('Для веществ, фактический выброс которых превышает ПДВ, необходимо разработать мероприятия по снижению выбросов. Требуемая степень очистки:');
       L3.tex('\\varepsilon=\\dfrac{M-ПДВ}{M}\\cdot 100', 'eps');
       for (const x of R.overList) L3.eq('\\varepsilon^{' + sT(x.s) + '}', '', `\\dfrac{${n0(x.M)}-${nk(x.PDV, 2)}}{${n0(x.M)}}\\cdot 100`, x.eps, '%', nk(x.eps, 1), '\\varepsilon');
-      L3.h(T2 ? '3.4. Выбор аппарата пылеулавливания' : '3.4. Рекомендации по снижению выбросов');
-      if (T2) L3.p(`Поскольку M<sup>пыли</sup> = ${fin(R.by.dust.M)} г/с > ПДВ<sup>пыли</sup> = ${fk(R.by.dust.PDV, 2)} г/с, на линии выброса вытяжной вентиляции необходимо установить аппарат пылеулавливания.`);
+      L3.h(T2 && R.by.dust.Cf < R.by.dust.PDK ? '3.4. Выбор аппарата пылеулавливания' : '3.4. Рекомендации по снижению выбросов');
+      if (T2 && R.by.dust.Cf < R.by.dust.PDK) L3.p(`Поскольку M<sup>пыли</sup> = ${fin(R.by.dust.M)} г/с > ПДВ<sup>пыли</sup> = ${fk(R.by.dust.PDV, 2)} г/с, на линии выброса вытяжной вентиляции необходимо установить аппарат пылеулавливания.`);
       for (const x of R.overList) {
+        if (x.Cf >= x.PDK) { L3.p(x.s.name + ': необходимое снижение выброса составляет 100 %.'); continue; }
         if (x.key === 'dust') { const ad = dustAdvice(x.eps); x.advice = ad.app; L3.p(`Пыль: требуемая степень очистки ${fk(x.eps, 1)} % — ${ad.why}. Для улавливания пыли рекомендуется ${ad.app}.`); }
         else { x.advice = GAS_ADVICE[x.key]; L3.p(`${x.s.name} (${x.s.html}): требуемая степень очистки ${fk(x.eps, 1)} % — рекомендуются ${GAS_ADVICE[x.key]}.`); }
       }
@@ -388,7 +394,7 @@
       L3.h((R.overList.length ? '3.5' : '3.4') + '. Альтернатива: высота трубы');
       L3.p('Другой способ обеспечить C<sub>max</sub> + C<sub>ф</sub> ≤ ПДК — увеличить высоту трубы. Наименьшую высоту находим из условия C<sub>max</sub>(H) = ПДК − C<sub>ф</sub> по формулам (1.2) и (1.27); так как f, m, V<sub>m</sub> и n сами зависят от H, уравнение решено численно (подбором H):');
       L3.table(['Вещество', 'H<sub>min</sub>, м', 'Увеличение высоты'],
-        R.excList.map(x => [x.s.name + (x.key === 'dust' ? '' : ' (' + x.s.html + ')'), x.Hmin === Infinity ? '> 5000' : isNaN(x.Hmin) ? 'невозможно (C<sub>ф</sub> ≥ ПДК)' : fauto(Math.ceil(x.Hmin), 4), isFinite(x.Hmin) ? 'в ' + fauto(x.Hmin / P.H, 3) + ' раза' : '—']),
+        R.excList.map(x => [x.s.name + (x.key === 'dust' ? '' : ' (' + x.s.html + ')'), x.Hmin === null ? 'исходная высота достаточна без округления' : x.Hmin === Infinity ? '> 5000' : isNaN(x.Hmin) ? 'невозможно (C<sub>ф</sub> ≥ ПДК)' : fauto(Math.ceil(x.Hmin), 4), Number.isFinite(x.Hmin) ? 'в ' + fauto(x.Hmin / P.H, 3) + ' раза' : '—']),
         'Наименьшая высота трубы', { cols: [3600, 2700, 3050] });
       if (R.Hreq > 0) L3.p(`Для одновременного выполнения нормативов по всем веществам высота трубы должна быть не менее ${fauto(Math.ceil(R.Hreq), 4)} м вместо ${fin(P.H)} м. ${R.Hreq > 2.5 * P.H ? 'Такое увеличение высоты нереально — снижать выбросы необходимо очисткой газов.' : 'Это решение сопоставимо по затратам с очисткой и должно рассматриваться при технико-экономическом сравнении вариантов.'}`);
     }

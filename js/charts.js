@@ -2,7 +2,16 @@
 (function (root) {
   'use strict';
   function tok(name, fb) {
-    try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fb; } catch (e) { return fb; }
+    if (typeof document === 'undefined') return fb;
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!/^(light-dark|color-mix)\(/.test(v)) return v || fb;
+    // Plotly принимает цвет в RGB. В CSS-переменной light-dark() ещё не вычислен.
+    const sample = document.createElement('span');
+    sample.hidden = true;
+    sample.style.color = v;
+    document.body.appendChild(sample);
+    try { return getComputedStyle(sample).color || fb; }
+    finally { sample.remove(); }
   }
   function theme(forExport) {
     /* для отчёта — чёрно-белый рисунок: кривые различаются типом линии */
@@ -61,7 +70,12 @@
     lay.barmode = 'group'; lay.bargap = 0.3; lay.hovermode = 'x';
     lay.xaxis = axis(th, '', { showgrid: false });
     const all = M.concat(PDV).filter(v => v > 0);
-    lay.yaxis = axis(th, 'Выброс, г/с (лог. шкала)', { type: 'log', range: [Math.floor(Math.log10(Math.min(...all))) - 0.1, Math.ceil(Math.log10(Math.max(...all))) + 0.35] });
+    if (all.length) {
+      lay.yaxis = axis(th, 'Выброс, г/с (лог. шкала)', { type: 'log', range: [Math.floor(Math.log10(Math.min(...all))) - 0.1, Math.ceil(Math.log10(Math.max(...all))) + 0.35] });
+    } else {
+      lay.yaxis = axis(th, 'Выброс, г/с', { range: [0, 1] });
+      lay.annotations = [{ xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, text: 'Все выбросы и ПДВ равны нулю', showarrow: false }];
+    }
     prep(el); return Plotly.react(el, data, lay, config);
   }
   root.CHARTS = { profile, bars, theme, config };
