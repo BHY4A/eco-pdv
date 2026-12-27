@@ -63,12 +63,15 @@
     if (S.skipAuto) { S.skipAuto = false; return; }
     clearTimeout(autoTimer);
     const run = () => {
+      autoTimer = null;
       if (!S.P || !S.T) return;
       if (!ls.set('autosave', { name: 'Автосохранение', at: Date.now(), tab: S.tab, P: S.P, T: S.T })) return;
       const row = $('#slot-auto'); if (row) { row.outerHTML = autoRowHtml(); bindAuto(); }
     };
     if (now) run(); else autoTimer = setTimeout(run, 1200);
   }
+  // При быстром переходе к другой утилите записываем только ожидающие изменения.
+  window.addEventListener('pagehide', () => { if (autoTimer !== null) autoSave(true); });
   const clampV = v => Math.min(VMAXf(), Math.max(VMIN, Math.trunc(v)));
   // В ссылку и файл попадают только данные выбранной задачи.
   function parameters(raw, task = raw?.task ?? 1, variant = raw?.variant) {
@@ -399,7 +402,7 @@
   }
   function bindAuto() {
     const b = $('#slot-auto-load'); if (!b) return;
-    b.onclick = () => { const sl = getAuto(); if (!sl) return; clearTimeout(autoTimer); S.P = Object.assign(L.defaults(), sl.P); S.T = Object.assign({}, T_DEF, sl.T || {}); S.skipAuto = true; saveT(); S.skipAuto = true; recompute(); toast('Загружено автосохранение'); };
+    b.onclick = () => { const sl = getAuto(); if (!sl) return; clearTimeout(autoTimer); autoTimer = null; S.P = Object.assign(L.defaults(), sl.P); S.T = Object.assign({}, T_DEF, sl.T || {}); S.skipAuto = true; saveT(); S.skipAuto = true; recompute(); toast('Загружено автосохранение'); };
   }
   function slotsHtml() {
     return autoRowHtml() + getSlots().map((sl, k) => `<div class="opt slot${sl ? '' : ' empty'}"><div class="opt-t"><b><i class="slot-no">${k + 1}</i>${sl ? esc(sl.name) : 'Пустой слот'}</b><span>${sl ? slotMeta(sl) : 'Сохраните сюда текущее состояние'}</span></div><div class="opt-c slot-act">
@@ -1101,7 +1104,7 @@ ${parts.join('\n')}</body></html>`;
     const au = getAuto();
     window.addEventListener('hashchange', () => {
       if (!/^#(?:t[1-9])?v\d+(?:-(?:s[1-3]|data|all))?(?:&s=[\w-]+)?$/.test(location.hash)) return;
-      clearTimeout(autoTimer); S.shared = false; S.badLink = false;
+      clearTimeout(autoTimer); autoTimer = null; S.shared = false; S.badLink = false;
       load(); S.skipAuto = true; recompute();
       if (S.badLink) toast('Данные ссылки повреждены. Открыт исходный вариант');
       window.scrollTo({ top: 0 });
