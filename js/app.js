@@ -1104,7 +1104,8 @@ ${parts.join('\n')}</body></html>`;
     const au = getAuto();
     window.addEventListener('hashchange', () => {
       if (!/^#(?:t[1-9])?v\d+(?:-(?:s[1-3]|data|all))?(?:&s=[\w-]+)?$/.test(location.hash)) return;
-      clearTimeout(autoTimer); autoTimer = null; S.shared = false; S.badLink = false;
+      if (autoTimer !== null) autoSave(true);
+      S.shared = false; S.badLink = false;
       load(); S.skipAuto = true; recompute();
       if (S.badLink) toast('Данные ссылки повреждены. Открыт исходный вариант');
       window.scrollTo({ top: 0 });
